@@ -8,6 +8,7 @@ import CardLayout from 'dashboard/components-next/CardLayout.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import LiveChatCampaignDetails from './LiveChatCampaignDetails.vue';
 import SMSCampaignDetails from './SMSCampaignDetails.vue';
+import CampaignDeliveryStats from './CampaignDeliveryStats.vue';
 
 const props = defineProps({
   title: {
@@ -19,6 +20,11 @@ const props = defineProps({
     default: '',
   },
   isLiveChatType: {
+    type: Boolean,
+    default: false,
+  },
+  // One-off campaigns (e.g. WhatsApp) can be edited until they are sent.
+  isEditable: {
     type: Boolean,
     default: false,
   },
@@ -42,6 +48,15 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  // WhatsApp one-off campaigns show delivery counts once they were sent.
+  showDeliveryStats: {
+    type: Boolean,
+    default: false,
+  },
+  deliveryStats: {
+    type: Object,
+    default: null,
+  },
 });
 
 const emit = defineEmits(['edit', 'delete']);
@@ -55,6 +70,11 @@ const { formatMessage } = useMessageFormatter();
 const isActive = computed(() =>
   props.isLiveChatType ? props.isEnabled : props.status !== STATUS_COMPLETED
 );
+
+const showEditButton = computed(() => {
+  if (props.isLiveChatType) return true;
+  return props.isEditable && props.status !== STATUS_COMPLETED;
+});
 
 const statusTextColor = computed(() => ({
   'text-n-teal-11': isActive.value,
@@ -72,6 +92,10 @@ const campaignStatus = computed(() => {
     ? t('CAMPAIGN.SMS.CARD.STATUS.COMPLETED')
     : t('CAMPAIGN.SMS.CARD.STATUS.SCHEDULED');
 });
+
+const shouldShowDeliveryStats = computed(
+  () => props.showDeliveryStats && props.status === STATUS_COMPLETED
+);
 
 const inboxName = computed(() => props.inbox?.name || '');
 
@@ -115,14 +139,21 @@ const inboxIcon = computed(() => {
           :scheduled-at="scheduledAt"
         />
       </div>
+      <CampaignDeliveryStats
+        v-if="shouldShowDeliveryStats"
+        :stats="deliveryStats"
+      />
     </div>
     <div class="flex items-center justify-end w-20 gap-2">
       <Button
-        v-if="isLiveChatType"
+        v-if="showEditButton"
+        v-tooltip.top="isLiveChatType ? null : t('CAMPAIGN.WHATSAPP.CARD.EDIT')"
         variant="faded"
         size="sm"
         color="slate"
         icon="i-lucide-sliders-vertical"
+        :aria-label="isLiveChatType ? null : t('CAMPAIGN.WHATSAPP.CARD.EDIT')"
+        data-test-id="campaign-edit-button"
         @click="emit('edit')"
       />
       <Button

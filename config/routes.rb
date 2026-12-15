@@ -54,6 +54,7 @@ Rails.application.routes.draw do
           resource :bulk_actions, only: [:create]
           resources :agents, only: [:index, :create, :update, :destroy] do
             post :bulk_create, on: :collection
+            get :conversation_counts, on: :collection
           end
           namespace :captain do
             resource :preferences, only: [:show, :update]
@@ -140,6 +141,7 @@ Rails.application.routes.draw do
               resource :participants, only: [:show, :create, :update, :destroy]
               resource :direct_uploads, only: [:create]
               resource :draft_messages, only: [:show, :update, :destroy]
+              resource :pin, only: [:create, :destroy]
             end
             member do
               post :mute
@@ -178,6 +180,7 @@ Rails.application.routes.draw do
               post :filter
               post :import
               post :export
+              post :bulk_label_by_codes, to: 'contacts/bulk_labels#create'
             end
             member do
               get :contactable_inboxes
@@ -228,6 +231,9 @@ Rails.application.routes.draw do
             resource :csat_template, only: [:show, :create], controller: 'inbox_csat_templates' do
               post :analyze, on: :collection
             end
+            resources :message_templates, only: [:create], controller: 'inbox_message_templates' do
+              patch :header_image, on: :collection
+            end
           end
 
           resources :inbox_members, only: [:create, :show], param: :inbox_id do
@@ -252,6 +258,7 @@ Rails.application.routes.draw do
           resource :notification_settings, only: [:show, :update]
 
           resources :teams do
+            get :queue_counts, on: :collection
             resources :team_members, only: [:index, :create] do
               collection do
                 delete :destroy

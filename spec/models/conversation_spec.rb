@@ -313,6 +313,62 @@ RSpec.describe Conversation do
     end
   end
 
+  describe '#waiting_for_reply?' do
+    let(:account) { create(:account) }
+    let(:inbox) { create(:inbox, account: account) }
+    let(:agent) { create(:user, account: account) }
+    let(:conversation) { create(:conversation, account: account, inbox: inbox, status: :open) }
+
+    around { |example| Time.use_zone('UTC') { example.run } }
+
+    def waiting_ids
+      account.conversations.waiting_for_reply.pluck(:id)
+    end
+
+    it 'is true when the contact wrote and only automatic messages followed' do
+      create(:message, conversation: conversation, message_type: :incoming)
+      create(:message, :bot_message, conversation: conversation, content_attributes: { automation_rule_id: 1 })
+      MessageTemplates::Template::AgentAway.new(conversation: conversation).perform
+
+      expect(conversation.reload).to be_waiting_for_reply
+      expect(waiting_ids).to eq [conversation.id]
+    end
+
+    it 'is false after an agent reply or a native app echo' do
+      create(:message, conversation: conversation, message_type: :incoming)
+      create(:message, conversation: conversation, message_type: :outgoing, sender: agent)
+      expect(conversation.reload).not_to be_waiting_for_reply
+
+      create(:message, conversation: conversation, message_type: :incoming)
+      expect(conversation.reload).to be_waiting_for_reply
+
+      create(:message, :bot_message, conversation: conversation, content_attributes: { external_echo: true })
+      expect(conversation.reload).not_to be_waiting_for_reply
+      expect(waiting_ids).to be_empty
+    end
+
+    it 'is false when the business started the conversation and the contact never wrote' do
+      create(:message, conversation: conversation, message_type: :outgoing, additional_attributes: { campaign_id: 1 })
+
+      expect(conversation.reload.waiting_since).not_to be_nil
+      expect(conversation).not_to be_waiting_for_reply
+      expect(waiting_ids).to be_empty
+    end
+
+    it 'is false when the conversation is not open' do
+      create(:message, conversation: conversation, message_type: :incoming)
+      conversation.update!(status: :pending)
+
+      expect(conversation).not_to be_waiting_for_reply
+    end
+
+    it 'is sent in the conversation event payload' do
+      create(:message, conversation: conversation, message_type: :incoming)
+
+      expect(conversation.reload.push_event_data[:waiting_for_reply]).to be(true)
+    end
+  end
+
   describe '#bot_handoff!' do
     let(:conversation) { create(:conversation, status: :pending) }
 
@@ -629,6 +685,7 @@ RSpec.describe Conversation do
         created_at: conversation.created_at.to_i,
         updated_at: conversation.updated_at.to_f,
         waiting_since: conversation.waiting_since.to_i,
+        waiting_for_reply: false,
         priority: nil,
         unread_count: 0
       }
@@ -927,6 +984,40 @@ RSpec.describe Conversation do
     end
   end
 
+  describe '.most_recently_active' do
+    let(:contact_inbox) { create(:contact_inbox) }
+    let(:scope) { contact_inbox.conversations.most_recently_active }
+
+    def create_conversation(status:, last_activity_at:)
+      create(:conversation, inbox: contact_inbox.inbox, contact_inbox: contact_inbox, contact: contact_inbox.contact,
+                            status: status, last_activity_at: last_activity_at)
+    end
+
+    it 'prefers unresolved conversations over resolved ones with newer activity' do
+      open_conversation = create_conversation(status: :open, last_activity_at: 3.hours.ago)
+      pending_conversation = create_conversation(status: :pending, last_activity_at: 2.hours.ago)
+      snoozed_conversation = create_conversation(status: :snoozed, last_activity_at: 4.hours.ago)
+      resolved_conversation = create_conversation(status: :resolved, last_activity_at: 1.minute.ago)
+
+      expect(scope.to_a).to eq([pending_conversation, open_conversation, snoozed_conversation, resolved_conversation])
+    end
+
+    it 'returns the resolved conversation with the newest activity when nothing is unresolved' do
+      create_conversation(status: :resolved, last_activity_at: 2.days.ago)
+      newest_resolved = create_conversation(status: :resolved, last_activity_at: 1.hour.ago)
+
+      expect(scope.first).to eq(newest_resolved)
+    end
+
+    it 'breaks last_activity_at ties by the highest id' do
+      activity = 1.hour.ago
+      create_conversation(status: :open, last_activity_at: activity)
+      latest = create_conversation(status: :open, last_activity_at: activity)
+
+      expect(scope.first).to eq(latest)
+    end
+  end
+
   describe '#can_reply?' do
     let(:conversation) { create(:conversation) }
     let(:message_window_service) { instance_double(Conversations::MessageWindowService) }
@@ -1123,6 +1214,32 @@ RSpec.describe Conversation do
         # Reply time should be 1 hour (from customer message 2 to agent reply)
         expect(reply_events.first.value).to be_within(60).of(3600)
       end
+    end
+  end
+
+  describe 'personal pins (ConversationPin)' do
+    let(:account) { create(:account) }
+    let(:user) { create(:user, account: account) }
+    let(:conversation) { create(:conversation, account: account) }
+
+    it 'takes the account from the conversation' do
+      expect(ConversationPin.create!(user: user, conversation: conversation).account_id).to eq(account.id)
+    end
+
+    it 'has a unique index on user and conversation' do
+      ConversationPin.create!(user: user, conversation: conversation)
+      duplicate = ConversationPin.new(user: user, conversation: conversation, account: account)
+
+      expect(duplicate).not_to be_valid
+      expect { duplicate.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
+    end
+
+    it 'is removed together with the user' do
+      ConversationPin.create!(user: user, conversation: conversation)
+
+      user.destroy!
+
+      expect(ConversationPin.count).to eq(0)
     end
   end
 end

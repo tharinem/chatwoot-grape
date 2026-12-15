@@ -152,6 +152,15 @@
         "CAMPAIGN_DETAILS": {
           "SENT_FROM": "Sent from",
           "ON": "on"
+        },
+        "EDIT": "Edit",
+        "DELIVERY_STATS": {
+          "SENT": "Sent",
+          "DELIVERED": "Delivered",
+          "READ": "Read",
+          "FAILED": "Failed",
+          "READ_RATE": "{rate}% read",
+          "NO_DATA": "No data"
         }
       },
       "CREATE": {
@@ -188,7 +197,8 @@
           "SCHEDULED_AT": {
             "LABEL": "Scheduled time",
             "PLACEHOLDER": "Please select the time",
-            "ERROR": "Scheduled time is required"
+            "ERROR": "Scheduled time is required",
+            "FUTURE_ERROR": "Choose a date and time in the future."
           },
           "BUTTONS": {
             "CREATE": "Create",
@@ -197,6 +207,18 @@
           "API": {
             "SUCCESS_MESSAGE": "WhatsApp campaign created successfully",
             "ERROR_MESSAGE": "There was an error. Please try again."
+          }
+        }
+      },
+      "EDIT": {
+        "TITLE": "Edit WhatsApp campaign",
+        "FORM": {
+          "BUTTONS": {
+            "SAVE": "Save changes"
+          },
+          "API": {
+            "SUCCESS_MESSAGE": "WhatsApp campaign updated successfully",
+            "ERROR_MESSAGE": "Could not update the campaign. It may have already been sent."
           }
         }
       }

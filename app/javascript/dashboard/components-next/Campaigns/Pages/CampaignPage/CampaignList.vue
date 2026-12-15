@@ -10,6 +10,14 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  isEditable: {
+    type: Boolean,
+    default: false,
+  },
+  showDeliveryStats: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const emit = defineEmits(['edit', 'delete']);
@@ -31,6 +39,9 @@ const handleDelete = campaign => emit('delete', campaign);
       :inbox="campaign.inbox"
       :scheduled-at="campaign.scheduled_at"
       :is-live-chat-type="isLiveChatType"
+      :is-editable="isEditable"
+      :show-delivery-stats="showDeliveryStats"
+      :delivery-stats="campaign.delivery_stats"
       @edit="handleEdit(campaign)"
       @delete="handleDelete(campaign)"
     />
