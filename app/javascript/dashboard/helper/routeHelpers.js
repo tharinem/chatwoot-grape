@@ -10,6 +10,7 @@ import {
   CONTACT_PERMISSIONS,
   REPORTS_PERMISSIONS,
   PORTAL_PERMISSIONS,
+  CAMPAIGN_PERMISSIONS,
 } from 'dashboard/constants/permissions.js';
 
 export const routeIsAccessibleFor = (route, userPermissions = []) => {
@@ -28,6 +29,7 @@ export const defaultRedirectPage = (to, permissions) => {
     { permissions: [CONTACT_PERMISSIONS], path: 'contacts' },
     { permissions: [REPORTS_PERMISSIONS], path: 'reports/overview' },
     { permissions: [PORTAL_PERMISSIONS], path: 'portals' },
+    { permissions: [CAMPAIGN_PERMISSIONS], path: 'campaigns/whatsapp' },
   ];
 
   const route = permissionRoutes.find(({ permissions: routePermissions }) =>
@@ -88,6 +90,7 @@ export const isAConversationRoute = (
     'inbox_dashboard',
     'label_conversations',
     'team_conversations',
+    'agent_conversations',
     'folder_conversations',
     'conversation_participating',
   ];
@@ -98,6 +101,7 @@ export const isAConversationRoute = (
     'conversation_through_inbox',
     'conversations_through_label',
     'conversations_through_team',
+    'conversations_through_agent',
     'conversations_through_folders',
     'conversation_through_participating',
   ];
@@ -122,6 +126,8 @@ export const getConversationDashboardRoute = routeName => {
       return 'label_conversations';
     case 'conversations_through_team':
       return 'team_conversations';
+    case 'conversations_through_agent':
+      return 'agent_conversations';
     case 'conversations_through_folders':
       return 'folder_conversations';
     case 'conversation_through_participating':

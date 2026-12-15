@@ -78,7 +78,27 @@ class Conversation < ApplicationRecord
   scope :unassigned, -> { where(assignee_id: nil) }
   scope :assigned, -> { where.not(assignee_id: nil) }
   scope :assigned_to, ->(agent) { where(assignee_id: agent.id) }
+  # With lock_to_single_conversation, incoming messages go to the conversation the business last talked in.
+  # Unresolved conversations (open, pending, snoozed) win over resolved ones, because resolving a conversation
+  # creates activity messages that bump its last_activity_at. Resolved ones are only used when nothing else exists.
+  scope :most_recently_active, lambda {
+    order(Arel.sql("CASE WHEN conversations.status = #{Conversation.statuses[:resolved].to_i} THEN 1 ELSE 0 END"),
+          last_activity_at: :desc, id: :desc)
+  }
   scope :unattended, -> { where(first_reply_created_at: nil).or(where.not(waiting_since: nil)) }
+  # "Cliente sem resposta": the contact wrote and nobody has replied since. waiting_since is set by
+  # the first contact message after a reply (or by a bot handoff) and is cleared only by replies
+  # (Message#update_waiting_since) or by resolving, so automatic messages (automation rules, greeting,
+  # out of office, agent away) never hide it. Requiring a contact message leaves out conversations the
+  # business started (campaigns, outbound templates) that the contact never answered.
+  WAITING_FOR_REPLY_SQL = <<~SQL.squish.freeze
+    conversations.waiting_since IS NOT NULL AND EXISTS (
+      SELECT 1 FROM messages waiting_message
+      WHERE waiting_message.conversation_id = conversations.id
+        AND waiting_message.message_type = #{Message.message_types[:incoming]}
+    )
+  SQL
+  scope :waiting_for_reply, -> { where(WAITING_FOR_REPLY_SQL) }
   scope :resolvable_not_waiting, lambda { |auto_resolve_after|
     return none if auto_resolve_after.to_i.zero?
 
@@ -156,6 +176,12 @@ class Conversation < ApplicationRecord
   def toggle_priority(priority = nil)
     self.priority = priority.presence
     save
+  end
+
+  def waiting_for_reply?
+    return false unless open? && waiting_since.present?
+
+    messages.incoming.exists?
   end
 
   def bot_handoff!

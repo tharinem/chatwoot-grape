@@ -1,10 +1,13 @@
 <script setup>
+import { computed } from 'vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
 import ContactSortMenu from './components/ContactSortMenu.vue';
 import ContactMoreActions from './components/ContactMoreActions.vue';
 import ComposeConversation from 'dashboard/components-next/NewConversation/ComposeConversation.vue';
+import { usePolicy } from 'dashboard/composables/usePolicy';
+import { CAMPAIGN_PERMISSIONS } from 'dashboard/constants/permissions.js';
 
 defineProps({
   showSearch: { type: Boolean, default: true },
@@ -28,7 +31,15 @@ const emit = defineEmits([
   'export',
   'createSegment',
   'deleteSegment',
+  'labelBySpreadsheet',
 ]);
+
+const { checkPermissions } = usePolicy();
+// Building the weekly campaign list is part of the campaign flow, so
+// campaign managers get this action too.
+const canLabelBySpreadsheet = computed(() =>
+  checkPermissions(['administrator', CAMPAIGN_PERMISSIONS])
+);
 </script>
 
 <template>
@@ -105,6 +116,18 @@ const emit = defineEmits([
               :active-sort="activeSort"
               :active-ordering="activeOrdering"
               @update:sort="emit('update:sort', $event)"
+            />
+            <Button
+              v-if="canLabelBySpreadsheet"
+              :label="
+                $t('CONTACTS_LAYOUT.HEADER.ACTIONS.LABEL_BY_SPREADSHEET.BUTTON')
+              "
+              icon="i-lucide-tags"
+              color="slate"
+              size="sm"
+              variant="ghost"
+              data-test-id="label-by-spreadsheet-button"
+              @click="emit('labelBySpreadsheet')"
             />
             <ContactMoreActions
               @add="emit('add')"
