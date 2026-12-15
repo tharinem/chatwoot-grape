@@ -45,9 +45,11 @@ class Whatsapp::IncomingMessageBaseService
   end
 
   def process_statuses
-    return unless find_message_by_source_id(@processed_params[:statuses].first[:id])
+    status = @processed_params[:statuses].first
+    # One-off campaign sends have no Message; their statuses update the CampaignDelivery instead.
+    return CampaignDelivery.update_from_whatsapp_status(inbox.account_id, status) unless find_message_by_source_id(status[:id])
 
-    update_message_with_status(@message, @processed_params[:statuses].first)
+    update_message_with_status(@message, status)
   rescue ArgumentError => e
     Rails.logger.error "Error while processing whatsapp status update #{e.message}"
   end
@@ -131,7 +133,7 @@ class Whatsapp::IncomingMessageBaseService
   def set_conversation
     # if lock to single conversation is disabled, we will create a new conversation if previous conversation is resolved
     @conversation = if @inbox.lock_to_single_conversation
-                      @contact_inbox.conversations.last
+                      @contact_inbox.conversations.most_recently_active.first
                     else
                       @contact_inbox.conversations
                                     .where.not(status: :resolved).last
